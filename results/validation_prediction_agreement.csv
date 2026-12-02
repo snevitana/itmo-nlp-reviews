@@ -1,0 +1,7 @@
+model_a,model_b,prediction_agreement
+Dummy-majority,LogisticRegression-baseline,0.3546
+Dummy-majority,LinearSVC-tuned,0.356
+Dummy-majority,MultinomialNB-tuned,0.3336
+LogisticRegression-baseline,LinearSVC-tuned,0.9162
+LogisticRegression-baseline,MultinomialNB-tuned,0.8678
+LinearSVC-tuned,MultinomialNB-tuned,0.8416

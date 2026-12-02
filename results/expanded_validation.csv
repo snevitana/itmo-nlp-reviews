@@ -1,0 +1,5 @@
+model,validation_macro_f1,validation_accuracy,train_rows,validation_rows
+Dummy-majority,0.19047619047619047,0.4,12000,5000
+LogisticRegression-baseline,0.6453583169739449,0.6708,12000,5000
+LinearSVC-tuned,0.6437108264291401,0.6728,12000,5000
+MultinomialNB-tuned,0.6357179474994635,0.6528,12000,5000

@@ -1,0 +1,12 @@
+{
+  "random_seed": 42,
+  "language": "en",
+  "sentiment_train_max_rows": 12000,
+  "category_count": 8,
+  "category_train_per_class_max_rows": 1200,
+  "validation_split": "validation",
+  "test_split": "test",
+  "primary_metric": "f1_macro",
+  "cross_validation_folds": 2
+}
+

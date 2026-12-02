@@ -1,0 +1,288 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{DejaVu Serif}
+\setsansfont{DejaVu Sans}
+\newfontfamily\cyrillicfont{DejaVu Serif}
+\newfontfamily\cyrillicfontsf{DejaVu Sans}
+\newfontfamily\cyrillicfonttt{DejaVu Sans Mono}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setotherlanguage{english}
+\usepackage[a4paper,margin=23mm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0.25em}
+\emergencystretch=3em
+\pagestyle{fancy}
+\setlength{\headheight}{15pt}
+\fancyhf{}
+\fancyhead[L]{Машинное обучение}
+\fancyhead[R]{Анализ отзывов}
+\fancyfoot[C]{\thepage}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,columns=fullflexible}
+
+\title{Многофункциональный анализ англоязычных отзывов покупателей}
+\author{}
+\date{2026}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+{\large Институт математики ИТМО\par}
+\vspace{2.1cm}
+{\Large\bfseries Финальный проект по дисциплине\par}
+\vspace{0.25cm}
+{\Large\bfseries «Машинное обучение»\par}
+\vspace{2cm}
+{\huge\bfseries Обработка естественного языка\par}
+\vspace{0.5cm}
+{\LARGE Анализ тональности, классификация категорий,\par}
+{\LARGE извлечение сущностей и суммаризация отзывов\par}
+\vfill
+{\large Вариант B — универсальная тема\par}
+\vspace{1.0cm}
+{\large Санкт-Петербург\par}
+{\large 2026\par}
+\end{titlepage}
+
+\begin{abstract}
+В работе разработан воспроизводимый конвейер анализа англоязычных отзывов покупателей. Основная задача — определить тональность по тексту; дополнительная классификационная задача — определить категорию товара. Также реализованы извлечение именованных сущностей и экстрактивное суммирование. На 12,000 обучающих примерах сравнивались Logistic Regression, Multinomial Naive Bayes и LinearSVC с TF-IDF признаками и подбором гиперпараметров по кросс-валидации. Модель выбиралась по validation, после чего один раз оценивалась на test. Macro-F1 выбранной модели тональности составила 0,6406; у классификатора восьми товарных категорий macro-F1 равна 0,4907. Сущности извлекаются предобученной моделью spaCy; суммаризатор ранжирует предложения по TF-IDF-центральности.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Постановка задачи}
+
+Поток пользовательских отзывов содержит полезные сведения о качестве товаров, но чтение каждого сообщения вручную затрудняет оперативный анализ. Цель проекта — построить программу, которая принимает один англоязычный отзыв и формирует структурированную карточку: тональность, категория товара, найденные именованные сущности и краткое содержание.
+
+Основная предсказательная задача — трёхклассовая классификация тональности. Оценки 1 и 2 объединяются в класс \texttt{negative}, оценка 3 образует класс \texttt{neutral}, оценки 4 и 5 — класс \texttt{positive}. Вспомогательная задача — классификация текста по товарной категории. Для неё фиксируются восемь наиболее частых классов, определённых по обучающей выборке.
+
+Основная метрика — macro-F1:
+\[
+F1_{macro}=\frac{1}{K}\sum_{k=1}^{K}F1_k,
+\]
+где $K=3$ для тональности. Она усредняет F1 по классам с одинаковым весом и не позволяет частому полярному классу скрыть ошибки на нейтральных отзывах. Дополнительно приведены accuracy, weighted F1, precision и recall.
+
+\section{Данные и исследовательский анализ}
+
+\subsection{Источник и структура}
+
+Использован Multilingual Amazon Reviews Corpus (MARC), созданный для исследований классификации многоязычных отзывов \cite{keung2020}. В проекте взята английская часть: исходный train содержит 200,000 записей, validation — 5,000, test — 5,000. Запись включает текст отзыва, оценку 1--5, товарную категорию, заголовок и анонимизированные идентификаторы. В обучающей части частоты звёзд равны 40,000 для каждой из пяти оценок; после преобразования это 80,000 отрицательных, 40,000 нейтральных и 80,000 положительных записей. Средняя длина текста — 179 символов, медиана — 125, 95-й процентиль — 503 символа.
+
+Набор доступен через зафиксированную версию mirror на Hugging Face; исходный реестр Amazon отмечает прежнюю публикацию корпуса как прекращённую. Условия исходного корпуса разрешают академическое исследование, запрещают коммерческое использование и повторную публикацию отзывов \cite{marclicense}. Поэтому загрузчик сохраняет данные только локально, а в Git, отчёт и презентацию попадают агрегированные числа и графики без текстов отзывов.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.76\linewidth]{results/sentiment_train_distribution.png}
+\caption{Распределение классов тональности в стратифицированной обучающей подвыборке.}
+\end{figure}
+
+\subsection{Очистка и целевые признаки}
+
+Перед обучением удаляются HTML-теги, декодируются HTML-сущности, нормализуются пробелы, удаляются пустые записи и повторы по идентификатору отзыва. В исходной английской обучающей части 33 пропуска в заголовке, но обязательные поля текста, оценки и категории заполнены; дубликатов и удалённых строк в этом split не найдено.
+
+Проверка целостности split по идентификаторам не обнаружила общих ID между train, validation и test. Отдельная проверка нормализованного текста выявила 21 уникальное совпадение train/validation, 21 train/test и 1 validation/test. В выбранных обучающих подвыборках совпали 3 текста тональности с validation и 2 с test; для категории — по 2 текста с каждым split, причём метки категорий различались. Протокол сохранён, test повторно не использовался; эти редкие совпадения исходного корпуса могут слегка завышать метрики.
+
+В качестве признака используется только \texttt{review\_body}. Оценка, категория, заголовок и все идентификаторы исключены из входа: оценка и категория являются целями, прочие поля не нужны для предсказания. Идентификаторы не связываются с внешними сведениями. Преобразование TF-IDF находится внутри конвейера scikit-learn и заново обучается на каждом train fold, поэтому словарь валидации и теста не участвует в обучении.
+
+\section{Методы и протокол оценки}
+
+Для текста применён TF-IDF с униграммами и биграммами, ограничением 60,000 признаков и параметром \texttt{sublinear\_tf} \cite{sklearn}. Удаление отрицаний не применяется, так как сочетания вроде «not good» несут информацию о тональности.
+
+Сравнивались три алгоритма:
+\begin{enumerate}[leftmargin=1.5cm]
+  \item Logistic Regression — простой baseline и основной линейный классификатор;
+  \item Multinomial Naive Bayes — вероятностный метод для неотрицательных частотных признаков;
+  \item LinearSVC — линейный метод максимального зазора, подходящий для разреженного TF-IDF.
+\end{enumerate}
+
+Обучение sentiment-моделей ограничено 12\,000 записями, стратифицированно отобранными только из train. Для каждой модели гиперпараметры настраивались GridSearchCV с двумя стратифицированными fold и macro-F1. Logistic Regression проверялась при $C\in\{0.5,1,2\}$, Naive Bayes — при $\alpha\in\{0.1,0.5,1\}$, LinearSVC — при $C\in\{0.5,1\}$. Validation из 5\,000 записей использовалась для выбора варианта. Test из 5\,000 записей не участвовал в подборе и был открыт для итоговой оценки выбранной тональной модели и категориальной модели.
+
+Для категории товарного текста выбраны восемь наиболее частых классов, частоты вычислены на train. Обучение ограничено 1,200 примерами на класс; validation и test ограничены записями этих классов. Классификатор — Logistic Regression с балансировкой классов.
+
+Ключевой фрагмент настройки тональной модели приведён ниже; исполняемая реализация находится в `src/train.py`.
+\begin{lstlisting}[language=Python,caption={Подбор параметра C по macro-F1 на train fold}]
+search = GridSearchCV(
+    estimator=make_pipeline(LogisticRegression(max_iter=1_000)),
+    param_grid={"classifier__C": [0.5, 1.0, 2.0]},
+    scoring="f1_macro",
+    cv=StratifiedKFold(n_splits=2, shuffle=True, random_state=42),
+    n_jobs=1,
+)
+search.fit(x_train, y_train)
+\end{lstlisting}
+
+\section{Результаты}
+
+\subsection{Сравнение моделей тональности}
+
+\begin{table}[H]
+\centering
+\caption{Модели тональности на validation.}
+\begin{tabular}{lrrr}
+\toprule
+Модель & Macro-F1 & Accuracy & Параметр\\
+\midrule
+Logistic Regression, baseline & 0,6454 & 0,6708 & $C=1$\\
+Logistic Regression, tuned & 0,6454 & 0,6708 & $C=1$\\
+LinearSVC, tuned & 0,6437 & 0,6728 & $C=0,5$\\
+Multinomial NB, tuned & 0,6357 & 0,6528 & $\alpha=1$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{sloppypar}
+Настроенная Logistic Regression не превзошла baseline: GridSearchCV выбрал исходное значение $C=1$, и validation-метрики совпали. LinearSVC показал чуть более высокую accuracy, но macro-F1 ниже на 0,0016. Для основной задачи выбран простой Logistic Regression. Сравнение с измеренным majority baseline и анализ неопределённости приведены ниже.
+\end{sloppypar}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{results/sentiment_model_comparison.png}
+\caption{Сравнение macro-F1 на validation.}
+\end{figure}
+
+Чтобы показать динамику обучения baseline, модель Logistic Regression дополнительно обучена на возрастающих стратифицированных подвыборках train; качество измерялось на тех же обучающих подвыборках и на validation. График строится отдельной командой \texttt{python -m src.learning\_curve} и не загружает test. Validation macro-F1 растёт с 0,607 на 3\,000 примерах до 0,645 на 12\,000, что указывает на пользу расширения обучающей выборки.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{results/sentiment_learning_curve.png}
+\caption{Кривая обучения baseline: качество на train и validation.}
+\end{figure}
+
+\subsection{Почему результаты моделей близки}
+
+Все три классификатора обучались на одной стратифицированной подвыборке из 12\,000 отзывов и одинаковых TF-IDF признаках с униграммами и биграммами. Baseline и настроенная Logistic Regression дали одинаковый результат, потому что поиск выбрал тот же параметр $C=1$. Logistic Regression и LinearSVC строят линейные разделяющие поверхности на одной разреженной матрице признаков; их предсказания совпали на 91,62\% validation примеров. MultinomialNB согласился с Logistic Regression на 86,78\% примеров.
+
+В качестве масштаба добавлен majority-class DummyClassifier: его macro-F1 равен 0,1905 при accuracy 0,4000. Значит, сходство касается обученных текстовых моделей, а не отсутствия сигнала в признаках. У всех моделей слабее всего выделяется нейтральный класс: его F1 лежит в диапазоне 0,433--0,443, тогда как для отрицательного и положительного классов значения составляют 0,706--0,774. Эта общая трудность ограничивает macro-F1 и сближает итоговые оценки.
+
+Для оценки неопределённости выполнен парный стратифицированный bootstrap по 5\,000 повторных выборок validation с сохранением числа объектов каждого класса. В таблице приведены семейные 95\%-интервалы с поправкой Бонферрони на два сравнения; оба содержат ноль. Это не подтверждает устойчивого превосходства одной модели над другой на данном наборе. Оценка носит описательный характер: validation использовался при выборе модели, поэтому интервалы не являются независимой подтверждающей проверкой. Test не загружался.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Разница macro-F1 с Logistic Regression и совпадение предсказаний на validation.}
+\begin{tabular}{p{5.2cm}rp{6.2cm}}
+\toprule
+Сравнение & $\Delta$ macro-F1 & Семейный 95\% ДИ; совпадение\\
+\midrule
+LinearSVC $-$ LR & $-0,0016$ & $[-0,0106; 0,0067]$; 91,62\%\\
+MultinomialNB $-$ LR & $-0,0096$ & $[-0,0203; 0,0011]$; 86,78\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.76\linewidth]{results/validation_delta_ci.png}
+\caption{Парные bootstrap-интервалы разницы macro-F1; вертикальная линия соответствует нулю.}
+\end{figure}
+
+\subsection{Итоговая оценка}
+
+\begin{table}[H]
+\centering
+\caption{Итоговые метрики на отложенных test splits.}
+{\small
+\begin{tabular}{llrrr}
+\toprule
+Задача & Модель & $N$ & Macro-F1 & Accuracy\\
+\midrule
+Тональность & Logistic Regression & 5,000 & 0,6406 & 0,6668\\
+Категория & Logistic Regression, balanced & 2,613 & 0,4907 & 0,5010\\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Разница между validation и test по тональности составляет около 0,0048 macro-F1, что не указывает на резкий разрыв качества на данном split. Категории классифицируются сложнее: в тексте часто нет прямого названия типа товара, а семантически близкие категории пересекаются.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{results/sentiment_confusion_matrix.png}
+\caption{Матрица ошибок тональной модели на test.}
+\end{figure}
+
+Наиболее частые ошибки тональности — отрицательный отзыв, отнесённый к нейтральному (512 случаев), и положительный, отнесённый к нейтральному (439 случаев). Это согласуется с трудностью смешанных и слабо выраженных оценок. Нейтральные отзывы также смешиваются с отрицательными (283) и положительными (178). Ошибок между противоположными полюсами меньше: 133 отрицательных отзыва предсказаны положительными, 121 положительный — отрицательными.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{results/category_confusion_matrix.png}
+\caption{Матрица ошибок классификатора восьми товарных категорий на test.}
+\end{figure}
+
+«Home» путают с «kitchen» (61) и «toy» (53).
+
+\section{NER и суммаризация}
+
+Именованные сущности извлекаются предобученной английской моделью spaCy \texttt{en\_core\_web\_sm} \cite{spacy}. Для каждой сущности возвращаются строка, метка типа и символьные границы. Так как MARC не содержит gold-разметки NER, метрики precision/recall/F1 для NER не заявляются.
+
+Для демонстрации используется синтетический текст, составленный для проекта, а не цитата из корпуса:
+\begin{quote}\small
+I bought an Apple iPhone in London. The battery is excellent and lasts all day. The case is fragile, so Apple support replaced it quickly.
+\end{quote}
+Для него модель вернула тональность \texttt{positive}, категорию \texttt{wireless} и сущности Apple iPhone (ORG), London (GPE), all day (DATE), Apple (ORG). Результат зависит от предобученной модели и не является гарантией корректной интерпретации в любом контексте.
+
+Суммаризатор строит TF-IDF-векторы предложений, вычисляет косинусную близость и выбирает наиболее центральные предложения, сохраняя исходный порядок. Для демонстрационного текста краткое содержание: «I bought an Apple iPhone in London. The case is fragile, so Apple support replaced it quickly.» Это экстрактивная эвристика, а не генеративная модель. Так как эталонных summary в корпусе нет, качество суммаризации демонстрируется качественным примером, а не сравнительной ROUGE-оценкой.
+
+\section{Ключевые решения}
+
+\begin{enumerate}[leftmargin=1cm]
+  \item \textbf{Один источник для нескольких задач.} MARC содержит рейтинги и товарные категории наряду с текстом, поэтому тональность и category classification решаются в одном прикладном контексте. В качестве основной задачи выбрана тональность, дополнительные компоненты расширяют карточку отзыва.
+  \item \textbf{Английский корпус и макро-F1.} Он соответствует рекомендованным в задании Amazon Reviews и даёт готовые train/validation/test splits. Macro-F1 подходит для трёх классов, включая меньший нейтральный класс.
+  \item \textbf{Линейный baseline.} Naive Bayes и LinearSVC дали меньшую macro-F1 на validation. Настроенная Logistic Regression не превзошла baseline, поэтому выбрана более простая модель.
+  \item \textbf{Ограниченная обучающая подвыборка.} 12,000 отзывов для тональности и не более 1,200 на категорию позволили сравнить модели без тяжёлого оборудования, сохранив полные validation и test.
+  \item \textbf{Test после выбора.} Гиперпараметры и модель выбирались без тестовой выборки; test использован только для финальной оценки. Категории ограничены top-8 частыми метками, выбранными только на train.
+  \item \textbf{Предобученный NER и экстрактивное суммирование.} Они покрывают остальные части варианта без искусственной gold-разметки или не проверяемой генеративной модели. Ограничения качества явно указаны.
+\end{enumerate}
+
+\section{Ограничения и дальнейшая работа}
+
+Результаты относятся к англоязычным отзывам Amazon 2015--2019 годов и не переносятся автоматически на русские комментарии, другие площадки или современные товары. Отбор top-8 упрощает задачу категорий, которая в полном наборе содержит больше меток. Кап обучающих данных ограничивает максимальное качество. Линейные bag-of-words модели не используют порядок слов дальше биграмм и хуже понимают сарказм, дальние зависимости и контекст. NER и суммаризация не оценены по независимой ручной разметке. Следующая работа — расширить обучающую подвыборку после согласования вычислительного бюджета, провести ручную экспертную разметку NER/summary и оценить групповой split по товару.
+
+\section{Выводы}
+
+Создан воспроизводимый конвейер с очисткой текста, построением целей, baseline, сравнением трёх алгоритмов и настройкой гиперпараметров. Logistic Regression выбрана на validation с macro-F1 0,6454 и получила 0,6406 на test. Для категорий результат составляет 0,4907 macro-F1 по восьми частым меткам. Приложение дополнено NER и суммаризатором, доступными через единый CLI. Ноутбуки EDA, подготовки и моделирования сохранены с результатами выполнения.
+
+\begin{thebibliography}{9}
+\footnotesize
+\setlength{\itemsep}{0pt}
+\setlength{\parsep}{0pt}
+\bibitem{keung2020}
+P. Keung, Y. Lu, G. Szarvas, N. A. Smith.
+\newblock The Multilingual Amazon Reviews Corpus.
+\newblock Proceedings of EMNLP 2020, pp. 4563--4568.
+\newblock \href{https://aclanthology.org/2020.emnlp-main.369/}{ACL Anthology}.
+
+\bibitem{marclicense}
+Amazon Open Data Registry.
+\newblock The Multilingual Amazon Reviews Corpus: description and conditions of use.
+\newblock \href{https://registry.opendata.aws/amazon-reviews-ml/}{Amazon Open Data Registry}.
+\newblock License: \href{https://github.com/awslabs/open-data-docs/blob/main/docs/amazon-reviews-ml/license.txt}{Amazon license}.
+
+\bibitem{sklearn}
+scikit-learn developers.
+\newblock TF-IDF feature extraction and model selection.
+\newblock \href{https://scikit-learn.org/stable/modules/feature_extraction.html#text-feature-extraction}{Documentation}.
+
+\bibitem{spacy}
+Explosion AI.
+\newblock English named entity recognition.
+\newblock \href{https://spacy.io/models/en}{spaCy models}.
+\end{thebibliography}
+
+\end{document}

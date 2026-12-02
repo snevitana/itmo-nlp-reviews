@@ -1,0 +1,114 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{fontspec}
+\setmainfont{DejaVu Sans}
+\newfontfamily\cyrillicfont{DejaVu Serif}
+\newfontfamily\cyrillicfontsf{DejaVu Sans}
+\newfontfamily\cyrillicfonttt{DejaVu Sans Mono}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setotherlanguage{english}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{structure}{fg=blue!55!black}
+\setbeamertemplate{footline}[frame number]
+\emergencystretch=2em
+
+\title{Анализ англоязычных отзывов покупателей}
+\subtitle{Вариант B: обработка естественного языка}
+\date{2026}
+\author{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  \vfill
+  \centering
+  Институт математики ИТМО \;|\; Машинное обучение
+\end{frame}
+
+\begin{frame}{Задача и практическая цель}
+  \begin{itemize}
+    \item Автоматизировать первичную обработку потока отзывов.
+    \item Для каждого текста вернуть тональность и товарную категорию.
+    \item Дополнительно извлечь именованные сущности и краткое содержание.
+    \item Основная метрика — macro-F1, чтобы равный вес получили отрицательный, нейтральный и положительный классы.
+  \end{itemize}
+  \vspace{0.3cm}
+  \begin{block}{Целевое разбиение оценок}
+    1--2 звезды: negative \qquad 3: neutral \qquad 4--5: positive
+  \end{block}
+\end{frame}
+
+\begin{frame}{Данные и подготовка}
+  \small
+  \begin{itemize}
+    \item Multilingual Amazon Reviews Corpus, английский язык.
+    \item 200\,000 train; 5\,000 validation; 5\,000 test.
+    \item Оценки 1--2, 3 и 4--5 объединены в три тональные класса.
+    \item TF-IDF получает только review body; оценка и категория — цели, заголовок и ID исключены.
+    \item Стратифицировано 12\,000 отзывов для тональности (по 4\,000 на класс); для категорий — до 1\,200 на каждый из восьми частых классов.
+  \end{itemize}
+  \begin{block}{Принцип разбиения}
+    Исходные train/validation/test сохранены; выбор гиперпараметров и модели выполнялся без test.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Модели и протокол}
+  \begin{itemize}
+    \item TF-IDF: униграммы и биграммы, до 60\,000 признаков.
+    \item Сравнение: Logistic Regression (baseline), Multinomial Naive Bayes, LinearSVC.
+    \item GridSearchCV, 2 стратифицированных fold, macro-F1; поиск только на train.
+    \item Модель выбрана по validation. Test не использовался при подборе параметров.
+    \item NER: spaCy \texttt{en\_core\_web\_sm}; суммаризация: выбор центральных предложений по TF-IDF-близости.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Сравнение и итог}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \includegraphics[width=\linewidth]{results/sentiment_model_comparison.png}
+    \column{0.48\textwidth}
+    \scriptsize
+    \begin{tabular}{p{2.25cm}rr}
+      \toprule
+      Задача & Macro-F1 & Accuracy\\
+      \midrule
+      Тональность val. & 0,6454 & 0,6708\\
+      Тональность test & 0,6406 & 0,6668\\
+      Категория test & 0,4907 & 0,5010\\
+      \bottomrule
+    \end{tabular}
+    \vspace{0.4cm}
+
+    Logistic Regression выбрана по validation. Её настроенный вариант не улучшил baseline; LinearSVC дал чуть ниже macro-F1.
+
+    \vspace{0.15cm}
+    \textbf{Почему оценки близки:} LR и SVC совпали в 91,6\% предсказаний; парный bootstrap-интервал разницы включает 0. Dummy-majority даёт macro-F1 0,1905.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Ошибки, ключевые решения и вывод}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \includegraphics[width=\linewidth]{results/sentiment_confusion_matrix.png}
+    \column{0.48\textwidth}
+    \footnotesize
+    \begin{itemize}
+      \item Отрицательные и положительные отзывы часто путаются с neutral.
+      \item Товарные категории лексически пересекаются; macro-F1 ниже.
+      \item В MARC нет золотых меток для NER и summary.
+      \item Использованы три алгоритма, выбор на validation и один финальный test.
+    \end{itemize}
+  \end{columns}
+  \vspace{0.15cm}
+  \begin{center}\small
+    \textbf{Итог:} воспроизводимый конвейер классификации с NER и суммаризацией.
+  \end{center}
+\end{frame}
+
+\end{document}

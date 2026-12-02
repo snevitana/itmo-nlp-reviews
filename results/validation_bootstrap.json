@@ -1,0 +1,22 @@
+{
+  "LinearSVC-tuned": {
+    "bootstrap_repeats": 5000,
+    "delta_macro_f1_observed": -0.0016474905448047306,
+    "delta_macro_f1_mean": -0.0017297419807173686,
+    "ci_95_low": -0.009393022876095414,
+    "ci_95_high": 0.005730005113277536,
+    "ci_familywise_95_low_two_comparisons": -0.010591419773955054,
+    "ci_familywise_95_high_two_comparisons": 0.006657525243420694,
+    "share_delta_gt_zero": 0.3326
+  },
+  "MultinomialNB-tuned": {
+    "bootstrap_repeats": 5000,
+    "delta_macro_f1_observed": -0.009640369474481325,
+    "delta_macro_f1_mean": -0.009604594285207711,
+    "ci_95_low": -0.019121345236164367,
+    "ci_95_high": -0.00029497704466779516,
+    "ci_familywise_95_low_two_comparisons": -0.020266154150430295,
+    "ci_familywise_95_high_two_comparisons": 0.0010543698829641446,
+    "share_delta_gt_zero": 0.0216
+  }
+}

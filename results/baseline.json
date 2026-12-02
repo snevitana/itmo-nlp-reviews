@@ -1,0 +1,6 @@
+{
+  "model": "LogisticRegression",
+  "metric": "F1-macro",
+  "split": "validation",
+  "value": 0.645358
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "train_rows": 3000,
+    "train_f1_macro": 0.9439876043682788,
+    "validation_f1_macro": 0.6071560412871311
+  },
+  {
+    "train_rows": 6000,
+    "train_f1_macro": 0.9163080380803185,
+    "validation_f1_macro": 0.6252477893011483
+  },
+  {
+    "train_rows": 9000,
+    "train_f1_macro": 0.9022730080508957,
+    "validation_f1_macro": 0.6348298642917826
+  },
+  {
+    "train_rows": 12000,
+    "train_f1_macro": 0.8926060206143024,
+    "validation_f1_macro": 0.6453583169739449
+  }
+]
